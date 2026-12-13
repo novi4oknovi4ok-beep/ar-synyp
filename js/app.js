@@ -1,6 +1,6 @@
 // AR СЫНЫП — негізгі қозғалтқыш
 import { THREE, makeHoloButton, makeInfoPanel, Particles, Tweens, holoMat, easeOut, clamp } from './lib.js';
-import { startCamera } from './camera.js';
+import { startCamera, listBackCameras, rememberCamera } from './camera.js';
 import { HandTracker } from './hands.js';
 import biology from './subjects/biology.js';
 import chemistry from './subjects/chemistry.js';
@@ -561,6 +561,29 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+// ---------- Камера таңдау ----------
+function setLens(l) {
+  S.lens = l; $('#fov').value = S.fov[l]; $('#fovv').textContent = S.fov[l] + '°';
+  $('#l05').classList.toggle('on', l === 'ultra'); $('#l1').classList.toggle('on', l === 'wide');
+  $('#l05').style.outline = l === 'ultra' ? '2px solid #5ff0ff' : ''; $('#l1').style.outline = l === 'wide' ? '2px solid #5ff0ff' : '';
+  applyFov();
+}
+let camInfo = null;
+function applyCam(cam) {
+  camInfo = cam; setLens(cam.lens);
+  $('#lens').textContent = (cam.lens === 'ultra' ? '✅ 0.5× ультра кең: ' : '⚠️ 0.5× табылмады, қазір: ') + cam.label;
+  if (cam.lens !== 'ultra') toast('0.5× камера автоматты табылмады — ⚙️ баптаулардан «Камера» тізімінен таңдаңыз', 6000);
+}
+async function fillCamList(cur) {
+  const sel = $('#camsel'); sel.innerHTML = '';
+  for (const d of await listBackCameras()) { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Камера'; o.selected = d.deviceId === cur; sel.appendChild(o); }
+}
+$('#camsel').addEventListener('change', async (e) => {
+  try { const cam = await startCamera($('#cam'), { deviceId: e.target.value }); applyCam(cam); rememberCamera(cam.deviceId, cam.lens); resize(); } catch (err) { toast('Бұл камера ашылмады'); }
+});
+$('#l05').addEventListener('click', () => { setLens('ultra'); if (camInfo) rememberCamera(camInfo.deviceId, 'ultra'); });
+$('#l1').addEventListener('click', () => { setLens('wide'); if (camInfo) rememberCamera(camInfo.deviceId, 'wide'); });
+
 // ---------- Іске қосу ----------
 async function start() {
   $('#startbtn').disabled = true; $('#startmsg').textContent = 'Рұқсаттар сұралуда…';
@@ -573,10 +596,9 @@ async function start() {
   addEventListener('deviceorientation', onOrientation);
   beep(1, 0.01, 'sine', 0.0001); // iOS аудионы ашу
   try {
-    const cam = await startCamera($('#cam'), { preferUltra: true });
-    S.lens = cam.lens;
-    $('#lens').textContent = cam.lens === 'ultra' ? '0.5× ультра кең' : '1× (0.5× табылмады)';
-    $('#fov').value = S.fov[S.lens]; $('#fovv').textContent = S.fov[S.lens] + '°';
+    const cam = await startCamera($('#cam'));
+    applyCam(cam);
+    fillCamList(cam.deviceId);
   } catch (e) {
     $('#startmsg').textContent = 'Камера ашылмады: ' + e.message + '. Safari-де HTTPS арқылы ашыңыз және камераға рұқсат беріңіз.';
     $('#startbtn').disabled = false; return;
