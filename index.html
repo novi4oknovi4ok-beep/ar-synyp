@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#02060c">
+<title>AR Сынып — 5 пән</title>
+<style>
+  :root { --c: #5ff0ff; --c2: #9a7bff; --bg: rgba(4, 14, 26, 0.62); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #cam, #gl, #hand { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
+  #cam { object-fit: cover; z-index: 0; background: radial-gradient(circle at 50% 40%, #0d2a3a, #02060c 70%); }
+  #gl { z-index: 1; }
+  #hand { z-index: 2; pointer-events: none; }
+  .glass { background: var(--bg); border: 1px solid rgba(95, 240, 255, 0.35); box-shadow: 0 0 18px rgba(95, 240, 255, 0.18), inset 0 0 12px rgba(95, 240, 255, 0.08); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 16px; }
+  #top { position: fixed; z-index: 5; top: calc(env(safe-area-inset-top) + 8px); left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+  #title { padding: 9px 14px; font-weight: 700; font-size: 15px; letter-spacing: .3px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ib { min-width: 42px; height: 40px; padding: 0 10px; color: #fff; font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .ib:active { transform: scale(.94); }
+  #bottom { position: fixed; z-index: 5; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 10px); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #modes { display: none; gap: 4px; padding: 4px; }
+  #modes button { background: transparent; border: 0; color: #cfefff; font-size: 14px; font-weight: 600; padding: 9px 12px; border-radius: 12px; }
+  #modes button.on { background: linear-gradient(135deg, rgba(95,240,255,.35), rgba(154,123,255,.35)); color: #fff; box-shadow: 0 0 12px rgba(95,240,255,.45); }
+  #handst { font-size: 13px; padding: 6px 12px; color: #ffd6a0; }
+  #handst.ok { color: #9fffd0; }
+  #toast { position: fixed; z-index: 6; left: 50%; top: calc(env(safe-area-inset-top) + 62px); transform: translate(-50%, -10px); opacity: 0; transition: .35s; padding: 10px 16px; font-size: 14px; max-width: 92vw; text-align: center; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #scanhint { position: fixed; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, 60px); text-align: center; font-size: 14px; padding: 10px 14px; display: none; pointer-events: none; width: min(320px, 88vw); }
+  #scanhint b { color: var(--c); }
+  #settings { position: fixed; z-index: 7; right: 10px; top: calc(env(safe-area-inset-top) + 56px); width: min(300px, 90vw); padding: 14px; display: none; font-size: 14px; }
+  #settings.show { display: block; }
+  #settings label { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; gap: 10px; }
+  #settings input[type=range] { flex: 1; }
+  #settings .btn { width: 100%; margin-top: 6px; }
+  #settings small { color: #9cc; display: block; margin-top: 8px; line-height: 1.35; }
+  /* бастапқы экран */
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: radial-gradient(ellipse at 50% 30%, #123552 0%, #050b16 60%, #000 100%); transition: opacity .5s; }
+  #start.hide { opacity: 0; pointer-events: none; }
+  .logo { font-size: 44px; font-weight: 800; letter-spacing: 2px; background: linear-gradient(90deg, #5ff0ff, #9a7bff, #ff7ad9); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(95,240,255,.5)); }
+  .orbs { display: flex; gap: 10px; margin: 22px 0 8px; font-size: 30px; }
+  .orbs span { width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(95,240,255,.08); border: 1px solid rgba(95,240,255,.4); box-shadow: 0 0 14px rgba(95,240,255,.3); animation: fl 3s ease-in-out infinite; }
+  .orbs span:nth-child(2){animation-delay:.3s}.orbs span:nth-child(3){animation-delay:.6s}.orbs span:nth-child(4){animation-delay:.9s}.orbs span:nth-child(5){animation-delay:1.2s}
+  @keyframes fl { 50% { transform: translateY(-8px); } }
+  #start p { color: #bfe6f5; max-width: 420px; line-height: 1.45; font-size: 15px; }
+  .btn { background: linear-gradient(135deg, #12d6ff, #8a5cff); border: 0; color: #fff; font-size: 18px; font-weight: 700; padding: 15px 34px; border-radius: 30px; box-shadow: 0 0 26px rgba(95,240,255,.55); cursor: pointer; }
+  .btn:disabled { opacity: .5; }
+  #startmsg { min-height: 20px; font-size: 13px; color: #ffcf9a; margin-top: 12px; }
+  .tips { text-align: left; font-size: 13px; color: #a9d4e3; margin-top: 16px; max-width: 380px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<canvas id="hand"></canvas>
+
+<div id="top">
+  <div id="title" class="glass">✨ AR СЫНЫП</div>
+  <div id="home" class="glass ib" title="Мәзір">🏠</div>
+  <div id="replace" class="glass ib" title="Қайта орналастыру">📍</div>
+  <div id="gear" class="glass ib" title="Баптау">⚙️</div>
+</div>
+<div id="toast" class="glass"></div>
+<div id="scanhint" class="glass">Телефонды <b>еденге</b> немесе <b>үстелге</b> бағыттаңыз.<br>Белгі пайда болғанда экранды <b>түртіңіз</b> немесе қолмен <b>🤏 шымшыңыз</b>.</div>
+
+<div id="settings" class="glass">
+  <b>⚙️ Баптаулар</b>
+  <label>Объектив <span id="lens">—</span></label>
+  <label>Көру бұрышы <input id="fov" type="range" min="40" max="120" step="1"><span id="fovv"></span></label>
+  <label>Қолмен басқару <input id="handsOn" type="checkbox" checked></label>
+  <label>Беткей <button id="surf" class="glass ib">⬇ Еден</button></label>
+  <button id="recenter" class="glass ib btn">🧭 Бағытты қалпына келтіру</button>
+  <small>Объектілер камерамен бірге «жылжып» кетсе, көру бұрышын реттеңіз. Бір орында тұрып, телефонды айналдырып қараңыз; жан-жағынан қарау үшін бос жерді шымшып, солға-оңға тартыңыз.</small>
+</div>
+
+<div id="bottom">
+  <div id="modes" class="glass">
+    <button data-mode="move">✋ Жылжыту</button>
+    <button data-mode="rotate">🔄 Айналдыру</button>
+    <button data-mode="scale">⤢ Өлшем</button>
+  </div>
+  <div id="handst" class="glass">…</div>
+</div>
+<div id="cursor"></div>
+
+<div id="start">
+  <div class="logo">AR СЫНЫП</div>
+  <div class="orbs"><span>🧬</span><span>⚗️</span><span>⚛️</span><span>💻</span><span>📐</span></div>
+  <p>Биология, химия, физика, информатика және математика — сыныптың ішінде, кеңістікте. Объектілерді қолыңызбен ұстап, айналдырып, ажыратып көріңіз.</p>
+  <button id="startbtn" class="btn">▶ Бастау</button>
+  <div id="startmsg"></div>
+  <div class="tips">
+    📱 Телефонды бір қолмен ұстаңыз, екінші қолыңызды камераға көрсетіңіз.<br>
+    🤏 <b>Шымшу</b> (бас бармақ + сұқ саусақ) — таңдау және ұстау.<br>
+    ↔️ Ұстап тұрып жылжытыңыз, қолды жақындатсаңыз — объект жақындайды.<br>
+    🔄 Қолды бұрсаңыз — объект бұрылады.<br>
+    👆 Экранды түртіп те басқаруға болады.
+  </div>
+</div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
