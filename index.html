@@ -36,6 +36,11 @@
   #settings input[type=range] { flex: 1; }
   #settings .btn { width: 100%; margin-top: 6px; }
   #settings small { color: #9cc; display: block; margin-top: 8px; line-height: 1.35; }
+  #ql { position: fixed; z-index: 8; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(340px, 92vw); padding: 16px; display: none; text-align: center; font-size: 14px; }
+  #ql.show { display: block; }
+  #ql img { display: none; }
+  #ql .btn { display: inline-block; margin: 8px 0; text-decoration: none; }
+  #ql small { color: #9cc; display: block; margin-top: 8px; line-height: 1.4; text-align: left; }
   /* бастапқы экран */
   #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: radial-gradient(ellipse at 50% 30%, #123552 0%, #050b16 60%, #000 100%); transition: opacity .5s; }
   #start.hide { opacity: 0; pointer-events: none; }
@@ -58,6 +63,7 @@
 
 <div id="top">
   <div id="title" class="glass">✨ AR СЫНЫП</div>
+  <div id="qlbtn" class="glass ib" title="LiDAR AR" style="display:none">📲 AR</div>
   <div id="home" class="glass ib" title="Мәзір">🏠</div>
   <div id="replace" class="glass ib" title="Қайта орналастыру">📍</div>
   <div id="gear" class="glass ib" title="Баптау">⚙️</div>
@@ -75,6 +81,15 @@
   <label>Беткей <button id="surf" class="glass ib">⬇ Еден</button></label>
   <button id="recenter" class="glass ib btn">🧭 Бағытты қалпына келтіру</button>
   <small>Объектілер камерамен бірге «жылжып» кетсе, көру бұрышын реттеңіз. Бір орында тұрып, телефонды айналдырып қараңыз; жан-жағынан қарау үшін бос жерді шымшып, солға-оңға тартыңыз.</small>
+</div>
+
+<div id="ql" class="glass">
+  <b>📲 LiDAR AR (Apple AR Quick Look)</b>
+  <p id="qlmsg">Модель дайындалуда…</p>
+  <a id="qllink" rel="ar" href="#" style="display:none"><img src="./icon.svg" alt="AR"><span class="btn">▶ AR-да ашу</span></a>
+  <a id="qldl" download="model.usdz" href="#" style="display:none;color:#9fe">⬇ USDZ файлын жүктеу</a>
+  <small>Айфонның LiDAR датчигі еденді/үстелді нақты табады, модель сол жерге бекітіледі. Айналасында жүріп қараңыз, екі саусақпен үлкейтіңіз, бұраңыз. Қолмен басқару бұл режимде жоқ — ол негізгі қосымшада.</small>
+  <button id="qlclose" class="glass ib" style="width:100%;margin-top:10px">Жабу</button>
 </div>
 
 <div id="bottom">

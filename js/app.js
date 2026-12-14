@@ -2,6 +2,7 @@
 import { THREE, makeHoloButton, makeInfoPanel, Particles, Tweens, holoMat, easeOut, clamp } from './lib.js';
 import { startCamera, listBackCameras, rememberCamera } from './camera.js';
 import { HandTracker } from './hands.js';
+import { exportUSDZ, quickLookSupported } from './quicklook.js';
 import biology from './subjects/biology.js';
 import chemistry from './subjects/chemistry.js';
 import physics from './subjects/physics.js';
@@ -490,10 +491,25 @@ function setHUD() {
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
   $('#modes').style.display = S.phase === 'subject' ? 'flex' : 'none';
   $('#home').style.display = S.phase === 'subject' ? '' : 'none';
+  $('#qlbtn').style.display = S.phase === 'subject' ? '' : 'none';
   $('#scanhint').style.display = S.phase === 'scan' ? 'block' : 'none';
 }
 document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => { S.mode = b.dataset.mode; setHUD(); sfx.click(); }));
 $('#home').addEventListener('click', () => showMenu());
+// LiDAR AR: көрініп тұрған модельді AR Quick Look-қа жіберу
+$('#qlbtn').addEventListener('click', async () => {
+  if (!stage) return;
+  const box = $('#ql'); box.classList.add('show'); $('#qllink').style.display = 'none'; $('#qldl').style.display = 'none';
+  $('#qlmsg').textContent = 'Модель USDZ форматына айналдырылуда…';
+  try {
+    const name = (S.subject && S.subject.id) || 'model';
+    const { url, size } = await exportUSDZ(stage, name);
+    $('#qllink').href = url; $('#qldl').href = url; $('#qldl').download = name + '.usdz';
+    if (quickLookSupported()) { $('#qllink').style.display = 'inline-block'; $('#qlmsg').textContent = `Дайын (${(size / 1048576).toFixed(1)} МБ). Қазір экранда тұрған күйі (ажыратылған болса — ажыратылған күйі) AR-ға жіберіледі.`; }
+    else { $('#qldl').style.display = 'inline-block'; $('#qlmsg').textContent = 'Бұл браузер AR Quick Look қолдамайды (тек айфон/айпад Safari). Файлды жүктеп алуға болады.'; }
+  } catch (e) { console.error(e); $('#qlmsg').textContent = 'Экспорт сәтсіз: ' + e.message; }
+});
+$('#qlclose').addEventListener('click', () => $('#ql').classList.remove('show'));
 $('#replace').addEventListener('click', () => { closeSubject(); menu.visible = false; anchor.visible = false; S.phase = 'scan'; setHUD(); });
 $('#surf').addEventListener('click', () => setSurface(S.surface === 'floor' ? 'table' : 'floor'));
 $('#gear').addEventListener('click', () => $('#settings').classList.toggle('show'));
