@@ -394,7 +394,7 @@ function handleInteraction(dt) {
 function onPressStart(p) {
   const now = performance.now();
   press = { t: now, ndc: pointer.ndc.clone(), obj: p && p.obj };
-  if (S.phase === 'scan') { if (reticle.visible) { placeAnchorAt(reticle.position.clone()); sfx.ok(); showMenu(); } return; }
+  if (S.phase === 'scan') { if (reticle.visible) { placeAnchorAt(reticle.position.clone()); sfx.ok(); showMenu(); openRequestedSubject(); } return; }
   if (p && p.obj.userData.isButton) { sfx.click(); p.obj.userData.onPress && p.obj.userData.onPress(p); press.button = true; return; }
   const cam = camera.getWorldPosition(new THREE.Vector3());
   if (p && (p.obj.userData.grab || p.obj.userData.grabTarget)) {
@@ -496,6 +496,18 @@ function setHUD() {
 }
 document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => { S.mode = b.dataset.mode; setHUD(); sfx.click(); }));
 $('#home').addEventListener('click', () => showMenu());
+// SABAQ Live-тан ашылғанда: ?subject=bio&from=sabaq — пән бірден ашылады, «Сабаққа оралу» түймесі шығады
+const REQ = new URLSearchParams(location.search);
+function openRequestedSubject() {
+  const id = REQ.get('subject'); if (!id) return;
+  const s = SUBJECTS.find((x) => x.id === id); if (s) setTimeout(() => openSubject(s), 450);
+}
+if (REQ.get('from') === 'sabaq') {
+  const back = document.createElement('div');
+  back.className = 'glass ib'; back.id = 'sabaqback'; back.title = 'Сабаққа оралу'; back.textContent = '← Сабақ';
+  back.addEventListener('click', () => { if (history.length > 1) history.back(); else location.href = '/'; });
+  $('#top').prepend(back);
+}
 // LiDAR AR: көрініп тұрған модельді AR Quick Look-қа жіберу
 $('#qlbtn').addEventListener('click', async () => {
   if (!stage) return;

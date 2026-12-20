@@ -1,0 +1,3 @@
+export const attendanceLabels:Record<string,string>={present:'Сабақта',excused:'Себепті',unexcused:'Себепсіз',sick:'Ауырды',unknown:'Әлі белгіленбеді',clear:'Белгіні алып тастау'};
+export function attendanceFor(pupil:any,summary:any){const mark=summary?.byUser?.[pupil.id];return mark&&mark.status!=='clear'?mark.status:pupil.joined?'present':'unknown';}
+export function mergeAttendance(previous:any,incoming:any){if(!incoming)return previous;if(!previous||previous.runId!==incoming.runId)return incoming;const byUser={...previous.byUser};for(const [id,mark] of Object.entries(incoming.byUser||{}))if(!byUser[id]||(mark as any).sequence>=byUser[id].sequence)byUser[id]=mark;return {...incoming,byUser};}

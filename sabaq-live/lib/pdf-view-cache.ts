@@ -1,0 +1,16 @@
+import {loadPdf} from './pdf-slides';
+type Entry={promise:Promise<any>,loader:any,refs:number,touched:number};
+const documents=new Map<string,Entry>(),images=new Map<string,{canvas:HTMLCanvasElement,pixels:number}>(),pending=new Map<string,Promise<HTMLCanvasElement>>();
+let pixels=0,generation=0;
+function trimDocuments(){const idle=[...documents.entries()].filter(([,v])=>!v.refs).sort((a,b)=>b[1].touched-a[1].touched);for(const [key,v] of idle.slice(1)){documents.delete(key);void v.promise.then(()=>v.loader?.destroy()).catch(()=>{});}}
+export async function acquirePdf(source:string){let entry=documents.get(source);if(!entry){const v:Entry={promise:Promise.resolve(),loader:null,refs:0,touched:Date.now()};v.promise=loadPdf(source).then(loader=>{v.loader=loader;return loader.promise;}).catch(e=>{if(documents.get(source)===v)documents.delete(source);void v.loader?.destroy();throw e;});documents.set(source,v);entry=v;}entry.refs++;entry.touched=Date.now();trimDocuments();let released=false;return {pdf:await entry.promise,release(){if(released)return;released=true;entry!.refs--;entry!.touched=Date.now();trimDocuments();}};}
+function retain(key:string,canvas:HTMLCanvasElement){const size=canvas.width*canvas.height;images.set(key,{canvas,pixels:size});pixels+=size;while(images.size>6||pixels>10000000){const oldest=images.keys().next().value!;const item=images.get(oldest)!;images.delete(oldest);pixels-=item.pixels;}}
+function imageKey(source:string,pageNumber:number,width:number,height:number,dpr:number){return `${source}:${pageNumber}:${Math.ceil(width/32)*32}:${Math.ceil(height/32)*32}:${Math.min(dpr,2)}`;}
+export function cachedPageImage(source:string,pageNumber:number,width:number,height:number,dpr:number){const key=imageKey(source,pageNumber,width,height,dpr),item=images.get(key);if(item){images.delete(key);images.set(key,item);}return item?.canvas;}
+export async function pageImage(source:string,pageNumber:number,width:number,height:number,dpr:number){
+ const key=imageKey(source,pageNumber,width,height,dpr);const cached=images.get(key);if(cached){images.delete(key);images.set(key,cached);return cached.canvas;}
+ if(pending.has(key))return pending.get(key)!;
+ width=Math.ceil(width/32)*32;height=Math.ceil(height/32)*32;
+ const startGeneration=generation;const work=(async()=>{const handle=await acquirePdf(source);try{const page=await handle.pdf.getPage(pageNumber),base=page.getViewport({scale:1});const fit=Math.min(width/base.width,height/base.height);const ratio=Math.min(dpr,2);const scale=Math.min(fit*ratio,Math.sqrt(4000000/(base.width*base.height)));const viewport=page.getViewport({scale});const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await page.render({canvas,viewport}).promise;if(startGeneration===generation)retain(key,canvas);return canvas;}finally{handle.release();}})();pending.set(key,work);try{return await work;}finally{if(pending.get(key)===work)pending.delete(key);}
+}
+export function clearPdfViewCache(){generation++;images.clear();pending.clear();pixels=0;for(const entry of documents.values())void entry.promise.then(()=>entry.loader?.destroy()).catch(()=>{});documents.clear();}

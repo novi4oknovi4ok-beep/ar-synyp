@@ -1,0 +1,2 @@
+import {scoreForPupil} from './score-values';
+export function pupilProgress(pupils:any[],answers:any[],taskIds:string[],scoreSummary?:any){return pupils.map(p=>{const list=answers.filter(a=>a.user_id===p.id),current=list.filter(a=>taskIds.includes(a.task_id)),done=new Set(current.map(a=>a.task_id)).size;return {...p,score:scoreForPupil(p.id,answers,scoreSummary),done,total:taskIds.length,pending:current.some(a=>a.score===null)};});}
