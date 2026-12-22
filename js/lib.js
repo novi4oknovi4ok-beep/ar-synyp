@@ -50,9 +50,9 @@ export function holoPanelMat(texture, color = new THREE.Color(0x33e1ff)) {
 }
 
 // ---------- Мәтін ----------
-const FONT = '-apple-system, "SF Pro Display", "Segoe UI", Roboto, Arial, sans-serif';
+export const FONT = '-apple-system, "SF Pro Display", "Segoe UI", Roboto, Arial, sans-serif';
 
-function wrapLines(ctx, text, maxW) {
+export function wrapLines(ctx, text, maxW) {
   const out = [];
   for (const para of String(text).split('\n')) {
     const words = para.split(' ');

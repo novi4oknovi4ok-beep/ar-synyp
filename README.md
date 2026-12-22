@@ -7,11 +7,12 @@
 (GitHub Pages, Netlify Drop, Vercel) да, сілтемені айфондағы **Safari**-де ашыңыз.
 
 Компьютерде тексеру: `python3 -m http.server` → `http://localhost:8000/?demo&subject=chem`
-(subject: bio, chem, phys, info, math). Тінтуірдің оң батырмасымен қарау бағытын өзгертуге болады.
+(subject: bio, chem, phys, info, math; информатикада тақырып: `&topic=logic|sort|net|pc`). Тінтуірдің оң батырмасымен қарау бағытын өзгертуге болады.
 
 ## Құрылымы
 - `js/app.js` — камера, гироскоп, беткей, голограммалы мәзір, қол/сенсор енгізу
 - `js/hands.js` — MediaPipe қол тану (бір, ең жақын қол; шымшу, бұру, тереңдік)
 - `js/camera.js` — артқы 0.5× ультра кең объективті таңдау
 - `js/subjects/*.js` — 5 пән
+- `js/subjects/info/*.js` — информатика тақырыптары (логика, сұрыптау, желі, компьютер), `tasks.js` — тапсырмалар жүргізушісі
 - `vendor/` — three.js, MediaPipe (интернетсіз жұмыс істеуі үшін ішіне салынған)

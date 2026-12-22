@@ -21,6 +21,7 @@ const S = {
   lens: 'wide',
   mode: 'move',
   subject: null, subjectInst: null,
+  topic: undefined, // пән ішіндегі тақырып; null — таңдау терезесі ашық тұр
   anchor: null,
   orientationOK: false,
 };
@@ -224,7 +225,7 @@ function showMenu() {
 let stage = null; let subMenu = null; let infoPanel = null; let infoTimer = 0;
 function closeSubject() {
   if (S.subjectInst && S.subjectInst.dispose) S.subjectInst.dispose();
-  S.subjectInst = null; S.subject = null;
+  S.subjectInst = null; S.subject = null; S.topic = undefined;
   if (stage) { stageBase.remove(stage); stage = null; }
   if (subMenu) { anchor.remove(subMenu); subMenu = null; }
   hideInfo();
@@ -254,11 +255,12 @@ function makeCtx(sub) {
     color: sub.color,
     info: (title, text, obj) => showInfo(title, text, obj, sub.color),
     hideInfo,
-    toast,
+    toast, hideToast: () => $('#toast').classList.remove('show'),
     setSubMenu: (items) => buildSubMenu(items, sub.color),
     pointer: () => pointer,
     cursorRay: () => raycaster.ray,
     setMode: (m) => { S.mode = m; setHUD(); },
+    setTopic: (t) => { S.topic = t; setHUD(); }, // null — тақырып таңдалып жатыр
     handState: () => hands && hands.state,
   };
   return ctx;
@@ -267,11 +269,14 @@ function makeCtx(sub) {
 function buildSubMenu(items, color) {
   if (subMenu) anchor.remove(subMenu);
   subMenu = new THREE.Group(); anchor.add(subMenu);
-  const n = items.length; const w = Math.min(0.15, 0.74 / n - 0.012), gap = 0.012;
-  const total = n * w + (n - 1) * gap;
+  // 5-тен көп түйме екі қатарға бөлінеді (телефонда тым ұсақ болмауы үшін)
+  const cols = items.length > 5 ? Math.ceil(items.length / 2) : items.length;
+  const w = Math.min(0.15, 0.74 / cols - 0.012), gap = 0.012;
   items.forEach((it, i) => {
     const b = makeHoloButton({ icon: it.icon, label: it.label, w, h: 0.1, color: it.color || color, onPress: () => { it.onPress(); markActive(b); } });
-    b.position.set(-total / 2 + w / 2 + i * (w + gap), 0, 0);
+    const row = Math.floor(i / cols), inRow = Math.min(cols, items.length - row * cols);
+    b.position.set((i % cols - (inRow - 1) / 2) * (w + gap), -row * 0.112, 0);
+    b.userData.active = !!it.active;
     b.userData.group = 'sub';
     subMenu.add(b);
   });
@@ -295,11 +300,14 @@ function showInfo(title, text, obj, color) {
   const dir = c.clone().sub(p); const dist = dir.length(); dir.normalize();
   p.addScaledVector(dir, Math.min(0.35, dist * 0.35)); p.y += 0.16;
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
-  p.addScaledVector(right, 0.22);
+  // тақырып ішінде панель экран енінің ~65%-ын алады (0.5× камерада да оқылуы үшін), әйтпесе бұрынғы өлшемде
+  const visW = 2 * p.distanceTo(c) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  const size = S.topic ? clamp(0.65 * visW / 0.42, 0.8, 2.4) : 1;
+  p.addScaledVector(right, S.topic ? 0 : 0.22);
   infoPanel.position.copy(p); infoPanel.lookAt(c);
   world.add(infoPanel); infoTimer = 14;
   infoPanel.scale.setScalar(0.01); const ip = infoPanel;
-  tweens.add(0.3, (e) => ip.scale.setScalar(Math.max(0.01, e)));
+  tweens.add(0.3, (e) => ip.scale.setScalar(Math.max(0.01, e * size)));
   sfx.click();
 }
 function hideInfo() { if (infoPanel) { world.remove(infoPanel); infoPanel = null; } }
@@ -487,11 +495,11 @@ function toast(msg, ms = 3200) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 function setHUD() {
-  $('#title').textContent = S.subject ? `${S.subject.icon} ${S.subject.name}` : S.phase === 'scan' ? '🔍 Беткейді іздеу' : '✨ AR СЫНЫП';
+  $('#title').textContent = S.subject ? `${(S.topic || S.subject).icon} ${(S.topic || S.subject).name}` : S.phase === 'scan' ? '🔍 Беткейді іздеу' : '✨ AR СЫНЫП';
   document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.mode));
   $('#modes').style.display = S.phase === 'subject' ? 'flex' : 'none';
   $('#home').style.display = S.phase === 'subject' ? '' : 'none';
-  $('#qlbtn').style.display = S.phase === 'subject' ? '' : 'none';
+  $('#qlbtn').style.display = S.phase === 'subject' && S.topic !== null ? '' : 'none';
   $('#scanhint').style.display = S.phase === 'scan' ? 'block' : 'none';
 }
 document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => { S.mode = b.dataset.mode; setHUD(); sfx.click(); }));
@@ -502,7 +510,7 @@ $('#qlbtn').addEventListener('click', async () => {
   const box = $('#ql'); box.classList.add('show'); $('#qllink').style.display = 'none'; $('#qldl').style.display = 'none';
   $('#qlmsg').textContent = 'Модель USDZ форматына айналдырылуда…';
   try {
-    const name = (S.subject && S.subject.id) || 'model';
+    const name = (S.topic && S.topic.id) || (S.subject && S.subject.id) || 'model';
     const { url, size } = await exportUSDZ(stage, name);
     $('#qllink').href = url; $('#qldl').href = url; $('#qldl').download = name + '.usdz';
     if (quickLookSupported()) { $('#qllink').style.display = 'inline-block'; $('#qlmsg').textContent = `Дайын (${(size / 1048576).toFixed(1)} МБ). Қазір экранда тұрған күйі (ажыратылған болса — ажыратылған күйі) AR-ға жіберіледі.`; }

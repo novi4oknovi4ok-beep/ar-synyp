@@ -1,245 +1,98 @@
-// ИНФОРМАТИКА: жүйелік блок — ажырату, құрастыру ойыны, қосу; екілік санау жүйесі
-import { THREE, stdMat, glassMat, makeLabel, makeCanvasTexture, makeHoloButton } from '../lib.js';
+// ИНФОРМАТИКА: қалқып тұратын терезеден тақырып таңдалады, әр тақырыптың өз моделі мен тапсырмалары бар
+import { THREE, makeHoloButton, FONT, clamp } from '../lib.js';
+import { makeBoard, faceCamera, fitScale } from './info/ui.js';
+import { createTasks, solvedCount } from './info/tasks.js';
+import logic from './info/logic.js';
+import sorting from './info/sorting.js';
+import network from './info/network.js';
+import computer from './info/computer.js';
 
-const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+const TOPICS = [logic, sorting, network, computer];
+const WIN_W = 0.64, WIN_H = 0.58;
 
-const INFO = {
-  case: ['Корпус', 'Барлық бөлшектерді ұстап, қорғайтын қорап. Ішінде ауа айналымы үшін желдеткіштер орнатылады.'],
-  mobo: ['Аналық (жүйелік) плата', 'Компьютердің «жүйке жүйесі»: барлық бөлшекті бір-бірімен байланыстырады. Онда процессор ұясы (сокет), жад слоттары, PCIe слоттары және чипсет орналасқан.'],
-  cpu: ['Процессор (CPU)', 'Компьютердің «миы». Секундына миллиардтаған амал орындайды. Негізгі сипаттамалары: ядро саны, жиілігі (ГГц), кэш көлемі.'],
-  cooler: ['Салқындатқыш (кулер)', 'Процессордың жылуын радиатор қабырғаларына беріп, желдеткішпен үрлеп шығарады. Онсыз процессор бірнеше секундта қызып кетеді.'],
-  ram: ['Жедел жад (RAM)', 'Қазір жұмыс істеп тұрған бағдарламалар мен деректер уақытша сақталатын жылдам жад. Қуат сөнгенде ақпарат өшеді. Көлемі: 8, 16, 32 ГБ.'],
-  gpu: ['Бейнекарта (GPU)', 'Кескін мен 3D графиканы өңдейді. Мыңдаған шағын ядросы бар, сондықтан ойындарда және жасанды интеллектте қолданылады.'],
-  psu: ['Қуат блогы (PSU)', 'Розеткадағы 220 В айнымалы токты компьютерге қажет 12 В, 5 В, 3,3 В тұрақты токқа түрлендіреді. Қуаты ваттпен (W) өлшенеді.'],
-  ssd: ['SSD M.2 жинақтағышы', 'Флеш-жадқа негізделген тұрақты жад. Қозғалмалы бөлшегі жоқ, HDD-дан 10–50 есе жылдам. Операциялық жүйе осында орнатылады.'],
-  hdd: ['Қатты диск (HDD)', 'Деректер айналатын магниттік дискілерде сақталады. Арзан әрі көлемі үлкен, бірақ SSD-ден баяу.'],
-  fan: ['Корпус желдеткіші', 'Корпусқа салқын ауаны алдынан кіргізіп, ыстық ауаны артқа шығарады.'],
-};
-
-function pcbTexture() {
-  return makeCanvasTexture((x, W, H) => {
-    x.fillStyle = '#0f3a24'; x.fillRect(0, 0, W, H);
-    x.strokeStyle = 'rgba(120,255,170,0.35)'; x.lineWidth = 2;
-    for (let i = 0; i < 70; i++) { x.beginPath(); let px = Math.random() * W, py = Math.random() * H; x.moveTo(px, py); for (let k = 0; k < 4; k++) { if (k % 2) px += (Math.random() - 0.5) * 200; else py += (Math.random() - 0.5) * 200; x.lineTo(px, py); } x.stroke(); }
-    x.fillStyle = '#c9a24a'; for (let i = 0; i < 120; i++) x.fillRect(Math.random() * W, Math.random() * H, 4, 4);
-    x.fillStyle = '#222'; x.fillRect(W * 0.62, H * 0.62, 70, 70);
-  }, 512, 512);
-}
-function fanMesh(r, color = 0x222831) {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.08, 6, 32), stdMat(color));
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.3, r * 0.3, r * 0.2, 16), stdMat(0x111111)); hub.rotation.x = Math.PI / 2;
-  const blades = new THREE.Group();
-  for (let i = 0; i < 7; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(r * 0.65, r * 0.25, r * 0.03), stdMat(0x3a4048, { transparent: true, opacity: 0.9 })); b.position.x = r * 0.5; b.rotation.x = 0.5; const p = new THREE.Group(); p.add(b); p.rotation.z = (i / 7) * Math.PI * 2; blades.add(p); }
-  g.add(ring, hub, blades); g.userData.blades = blades;
-  return g;
+function disposeTree(root) {
+  root.traverse((o) => {
+    if (o.geometry && !o.isSprite) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) { const map = m.map || (m.uniforms && m.uniforms.map && m.uniforms.map.value); if (map) map.dispose(); m.dispose(); }
+  });
 }
 
 export default {
-  id: 'info', name: 'Информатика', icon: '💻', tagline: 'Компьютер ішінде', color: 0x33e1ff,
-  hint: 'Бөлшекті түртіп ақпарат алыңыз, «Ажырату» арқылы 3D-ге бөліңіз',
+  id: 'info', name: 'Информатика', icon: '💻', tagline: '4 тақырып', color: 0x33e1ff,
+  hint: 'Қалқып тұрған терезеден тақырыпты таңдаңыз',
   create(ctx) {
-    const { stage, tweens, particles, soft, sfx } = ctx;
-    const pc = new THREE.Group(); pc.position.y = 0.01; stage.add(pc);
-    const parts = []; const fans = []; const rgb = [];
-    let powered = false; let game = false; let placed = 0;
+    const { stage, camera } = ctx;
+    let win = null, cur = null;
 
-    const W = 0.42, H = 0.44, D = 0.2;
-    // Корпус
-    const caseG = new THREE.Group();
-    const frameM = stdMat(0x1c2128, { metalness: 0.7, roughness: 0.35 });
-    const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.006), frameM); back.position.set(0, H / 2, -D / 2); caseG.add(back);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(W, 0.006, D), frameM); top.position.set(0, H, 0); caseG.add(top);
-    const bot = top.clone(); bot.position.y = 0.003; caseG.add(bot);
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.006, H, D), frameM); side.position.set(-W / 2, H / 2, 0); caseG.add(side);
-    const front = new THREE.Mesh(new THREE.BoxGeometry(0.006, H, D), glassMat(0x88ccff, 0.15)); front.position.set(W / 2, H / 2, 0); caseG.add(front);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), glassMat(0x99ddff, 0.08)); glass.position.set(0, H / 2, D / 2); glass.userData.noPick = true; caseG.add(glass);
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, D)), new THREE.LineBasicMaterial({ color: 0x33e1ff, transparent: true, opacity: 0.6 })); edges.position.y = H / 2; caseG.add(edges);
-    caseG.traverse((m) => { if (m.isMesh && m !== glass) { m.userData.interactive = true; m.userData.info = INFO.case; } });
-    pc.add(caseG);
-
-    function part(key, obj, home, explodeOff, extra = {}) {
-      obj.position.copy(home); obj.userData.home = home.clone(); obj.userData.exp = home.clone().add(explodeOff);
-      obj.userData.interactive = true; obj.userData.grab = true; obj.userData.info = INFO[key]; obj.userData.key = key;
-      obj.userData.onRelease = () => trySnap(obj);
-      Object.assign(obj.userData, extra);
-      pc.add(obj); parts.push(obj); return obj;
+    function closeTopic() {
+      if (!cur) return;
+      cur.alive = false; stage.remove(cur.root); disposeTree(cur.root); cur = null; ctx.hideInfo();
     }
+    function closeWindow() { if (win) { stage.remove(win); disposeTree(win); win = null; } }
 
-    // Аналық плата
-    const mobo = new THREE.Group();
-    const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.006), new THREE.MeshStandardMaterial({ map: pcbTexture(), roughness: 0.6 }));
-    mobo.add(pcb);
-    for (let i = 0; i < 2; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.14, 0.008), stdMat(0x111111)); sl.position.set(0.075 + i * 0.016, 0.05, 0.006); mobo.add(sl); }
-    const pcie = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.008, 0.008), stdMat(0x111111)); pcie.position.set(-0.02, -0.05, 0.006); mobo.add(pcie);
-    const io = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.03), stdMat(0x777f88, { metalness: 0.8 })); io.position.set(-0.13, 0.08, 0.018); mobo.add(io);
-    part('mobo', mobo, V(-0.04, 0.27, -D / 2 + 0.01), V(0, 0.05, -0.12));
-
-    // Процессор
-    const cpu = new THREE.Group();
-    const sub = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.004), stdMat(0x1d6b3a)); cpu.add(sub);
-    const ihs = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.004), stdMat(0xd9dde2, { metalness: 0.95, roughness: 0.2 })); ihs.position.z = 0.004; cpu.add(ihs);
-    const cpuLbl = makeLabel('CPU', { size: 0.012, bg: null, color: '#333' }); cpuLbl.position.z = 0.007; cpu.add(cpuLbl);
-    part('cpu', cpu, V(-0.04, 0.32, -D / 2 + 0.017), V(0, 0.02, 0.32));
-
-    // Кулер
-    const cooler = new THREE.Group();
-    for (let i = 0; i < 14; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.0015, 0.06), stdMat(0xc0c8d0, { metalness: 0.9, roughness: 0.25 })); f.position.set(0, -0.035 + i * 0.0055, 0.04); cooler.add(f); }
-    for (let i = 0; i < 3; i++) { const hp = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.08, 8), stdMat(0xb87333, { metalness: 0.9 })); hp.position.set(-0.02 + i * 0.02, 0, 0.04); cooler.add(hp); }
-    const cf = fanMesh(0.035); cf.position.set(0, 0, 0.075); cooler.add(cf); fans.push(cf);
-    part('cooler', cooler, V(-0.04, 0.32, -D / 2 + 0.02), V(0, 0.05, 0.2));
-
-    // RAM
-    for (let i = 0; i < 2; i++) {
-      const ram = new THREE.Group();
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.13, 0.032), stdMat(0x0b5a3a)); ram.add(b);
-      for (let k = 0; k < 4; k++) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.022, 0.016), stdMat(0x111111)); ch.position.set(0, -0.045 + k * 0.03, 0); ram.add(ch); }
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.13, 0.005), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0x000000 })); led.position.z = 0.018; ram.add(led); rgb.push(led.material);
-      part('ram', ram, V(0.035 + i * 0.016, 0.32, -D / 2 + 0.028), V(0.05 + i * 0.03, 0.18, 0.15));
-    }
-
-    // GPU
-    const gpu = new THREE.Group();
-    const gb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.045, 0.11), stdMat(0x22262c, { metalness: 0.6 })); gpu.add(gb);
-    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.006, 0.11), stdMat(0x3a4250, { metalness: 0.7 })); shroud.position.y = -0.025; gpu.add(shroud);
-    for (let i = 0; i < 2; i++) { const f = fanMesh(0.036); f.rotation.x = Math.PI / 2; f.position.set(-0.06 + i * 0.12, -0.03, 0); gpu.add(f); fans.push(f); }
-    const gstrip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.004, 0.004), new THREE.MeshStandardMaterial({ color: 0x222222 })); gstrip.position.set(0, 0.0, 0.057); gpu.add(gstrip); rgb.push(gstrip.material);
-    const gl = makeLabel('GPU', { size: 0.016, bg: null, color: '#9fe' }); gl.position.set(0.08, 0.0, 0.058); gpu.add(gl);
-    part('gpu', gpu, V(-0.06, 0.2, -D / 2 + 0.065), V(0, -0.02, 0.3));
-
-    // SSD
-    const ssd = new THREE.Group();
-    const sb = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.02, 0.003), stdMat(0x0d4f8f)); ssd.add(sb);
-    const sl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.002), stdMat(0x111111)); sl.position.z = 0.002; ssd.add(sl);
-    part('ssd', ssd, V(-0.06, 0.255, -D / 2 + 0.016), V(-0.12, 0.08, 0.25));
-
-    // PSU
-    const psu = new THREE.Group();
-    const pb = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.085, 0.14), stdMat(0x15181c, { metalness: 0.6 })); psu.add(pb);
-    const pf = fanMesh(0.04); pf.rotation.x = Math.PI / 2; pf.position.y = 0.044; psu.add(pf); fans.push(pf);
-    const pl = makeLabel('650W', { size: 0.016, bg: null, color: '#ffd27a' }); pl.position.set(0, 0, 0.071); psu.add(pl);
-    part('psu', psu, V(-0.12, 0.048, 0), V(-0.12, -0.0, 0.32));
-
-    // HDD
-    const hdd = new THREE.Group();
-    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.026, 0.14), stdMat(0x9aa3ad, { metalness: 0.9, roughness: 0.3 })); hdd.add(hb);
-    const hl = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.08), stdMat(0xffffff)); hl.rotation.x = -Math.PI / 2; hl.position.y = 0.0135; hdd.add(hl);
-    part('hdd', hdd, V(0.12, 0.04, 0), V(0.2, 0.05, 0.3));
-
-    // Корпус желдеткіші (алдыңғы)
-    for (let i = 0; i < 2; i++) {
-      const f = fanMesh(0.055, 0x1a1f25); f.rotation.y = Math.PI / 2; fans.push(f);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.003, 6, 40), new THREE.MeshStandardMaterial({ color: 0x222222 })); f.add(ring); rgb.push(ring.material);
-      part('fan', f, V(W / 2 - 0.015, 0.2 + i * 0.13, 0), V(0.18, 0, 0));
-    }
-
-    // монитор голограммасы
-    const scrTex = makeCanvasTexture(() => {}, 512, 300);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), new THREE.MeshBasicMaterial({ map: scrTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    screen.position.set(0, H + 0.15, 0); screen.visible = false; screen.userData.noPick = true; stage.add(screen);
-    let bootT = 0;
-    function drawScreen() {
-      const { ctx: x, canvas: c } = scrTex.userData; const w = c.width, h = c.height;
-      x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(0,25,40,0.85)'; x.fillRect(0, 0, w, h);
-      x.strokeStyle = '#33e1ff'; x.lineWidth = 4; x.strokeRect(2, 2, w - 4, h - 4);
-      x.fillStyle = '#7fffd0'; x.font = '22px monospace';
-      const lines = ['AR-BIOS v2.6 … OK', 'CPU: 8 ядро @ 4.2 ГГц … OK', 'RAM: 2 × 16 ГБ … OK', 'GPU: 12 ГБ … OK', 'SSD: 1 ТБ NVMe … OK', 'Жүйе жүктелуде …', '✔ Компьютер жұмыс істеп тұр!'];
-      const n = Math.min(lines.length, Math.floor(bootT * 2));
-      for (let i = 0; i < n; i++) x.fillText(lines[i], 20, 40 + i * 36);
-      if (n >= lines.length) { x.fillStyle = '#33e1ff'; x.fillRect(20, h - 30, (w - 40) * Math.min(1, (bootT - 3.5) / 2), 10); }
-      scrTex.needsUpdate = true;
-    }
-
-    function setExploded(on, dur = 1.0) {
-      for (const p of parts) { const from = p.position.clone(); const to = on ? p.userData.exp : p.userData.home; const fq = p.quaternion.clone(); tweens.add(dur, (e) => { p.position.lerpVectors(from, to, e); p.quaternion.slerpQuaternions(fq, new THREE.Quaternion(), e); }); p.userData.placed = !on; }
-    }
-    function trySnap(p) {
-      if (!game || p.userData.placed) return;
-      if (p.position.distanceTo(p.userData.home) < 0.08) {
-        p.userData.placed = true; placed++;
-        const from = p.position.clone(), fq = p.quaternion.clone();
-        tweens.add(0.3, (e) => { p.position.lerpVectors(from, p.userData.home, e); p.quaternion.slerpQuaternions(fq, new THREE.Quaternion(), e); });
-        for (let i = 0; i < 30; i++) particles.emit(p.userData.home, V().randomDirection().multiplyScalar(0.25), 0x50ff90, { life: 0.6, size: 0.012 });
-        sfx.ok();
-        const total = parts.length;
-        if (placed >= total) { game = false; ctx.info('🎉 Компьютер жиналды!', 'Барлық бөлшек өз орнында. Енді «Қосу» түймесін басып, компьютерді іске қосыңыз!', screen); setPower(true); }
-        else ctx.toast(`✅ ${p.userData.info[0]} орнатылды (${placed}/${total})`);
-      } else ctx.toast('Жақынырақ әкеліңіз — бөлшек өз орнына «тартылады»');
-    }
-    function startGame() {
-      game = true; placed = 0; setPower(false);
-      parts.forEach((p, i) => {
-        const a = (i / parts.length) * Math.PI * 1.6 - Math.PI * 0.8 + Math.PI / 2;
-        const to = V(Math.cos(a) * 0.45, 0.1 + (i % 3) * 0.12, Math.sin(a) * 0.3 + 0.12);
-        const from = p.position.clone(); tweens.add(1, (e) => p.position.lerpVectors(from, to, e)); p.userData.placed = false;
+    function openWindow() {
+      closeTopic(); closeWindow();
+      ctx.setTopic(null); ctx.setSubMenu([]);
+      win = new THREE.Group(); stage.add(win);
+      const bg = makeBoard(WIN_W, WIN_H, { color: 0x33e1ff }); bg.renderOrder = 1; win.add(bg);
+      bg.userData.redraw((x, W) => {
+        x.textAlign = 'center'; x.font = `700 54px ${FONT}`; x.fillText('📚 Тақырыпты таңдаңыз', W / 2, 34);
+        x.font = `32px ${FONT}`; x.fillStyle = '#a9e8f8'; x.fillText('Шымшыңыз немесе экранды түртіңіз', W / 2, 104);
       });
-      ctx.info('🎮 Құрастыру ойыны', 'Бөлшектер шашылып кетті! Әр бөлшекті шымшып алып, корпустағы өз орнына апарыңыз. Дұрыс орынға жақындағанда бөлшек өзі бекиді. Ретін ойлаңыз: алдымен аналық плата, кейін процессор, кулер, жад…', null);
+      TOPICS.forEach((t, i) => {
+        const done = solvedCount(t.id, t.taskCount);
+        const b = makeHoloButton({ icon: t.icon, label: t.name, sub: `${done === t.taskCount ? '✅' : '🧠'} ${done}/${t.taskCount} тапсырма`, w: 0.29, h: 0.215, color: t.color, onPress: () => openTopic(t) });
+        b.position.set((i % 2 ? 1 : -1) * 0.151, i < 2 ? 0.062 : -0.165, 0.012); b.renderOrder = 2; win.add(b);
+      });
+      placeWindow(0);
     }
-    function setPower(on) {
-      powered = on; screen.visible = on; bootT = 0;
-      if (on) { sfx.ok(); ctx.toast('⚡ Қуат берілді — желдеткіштер айналуда'); }
+    function placeWindow(t) {
+      const s = clamp(fitScale(stage, camera, WIN_W, WIN_H, 0.9, 0.55), 0.7, 2.4);
+      const eye = stage.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+      win.scale.setScalar(s); win.position.set(0, Math.max(0.3, eye.y - 0.25) + Math.sin(t * 1.3) * 0.012, 0.1);
+      faceCamera(win, camera);
     }
 
-    // ---- Екілік санау ----
-    const bin = new THREE.Group(); bin.position.set(0, 0.02, 0.28); bin.visible = false; stage.add(bin);
-    const bits = [0, 0, 0, 0, 0, 0, 0, 0];
-    const bulbs = [];
-    const binTex = makeCanvasTexture(() => {}, 512, 128);
-    const binScr = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshBasicMaterial({ map: binTex, transparent: true, depthWrite: false }));
-    binScr.position.set(0, 0.22, 0); bin.add(binScr);
-    for (let i = 0; i < 8; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 18, 12), new THREE.MeshStandardMaterial({ color: 0x333a40, emissive: 0x000000 }));
-      m.position.set((i - 3.5) * 0.05, 0.1, 0); bin.add(m); bulbs.push(m);
-      const l = makeLabel(String(2 ** (7 - i)), { size: 0.016 }); l.position.set((i - 3.5) * 0.05, 0.06, 0); bin.add(l);
-      m.userData.interactive = true; m.userData.isButton = true;
-      m.userData.onPress = () => { bits[i] ^= 1; drawBin(); };
+    function openTopic(topic) {
+      closeTopic(); closeWindow(); ctx.sfx.whoosh();
+      stage.parent.rotation.y = 0; stage.rotation.x = 0;
+      const root = new THREE.Group(); stage.add(root);
+      const model = new THREE.Group(); root.add(model);
+      const me = cur = { topic, root, alive: true };
+      if (topic.width) model.scale.setScalar(clamp(fitScale(stage, camera, topic.width, 1, 0.86, 1), 0.9, 1.6));
+      ctx.setTopic(topic);
+      const run = { active: false, notify() {}, pick() { return false; } };
+      const menu = (items) => ctx.setSubMenu([...items,
+        { icon: '🧠', label: 'Тапсырма', color: 0xffd24d, onPress: () => me.tasks.start() },
+        { icon: '📚', label: 'Тақырыптар', color: 0x9a7bff, onPress: openWindow }]);
+      const tctx = {
+        ...ctx, stage: model, setSubMenu: menu,
+        // терезе ауысқанда ескі тақырыптың анимациялары тоқтайды
+        tweens: { add: (d, fn, done) => ctx.tweens.add(d, (e, k) => me.alive && fn(e, k), () => me.alive && done && done()) },
+        tasks: { get active() { return me.tasks ? me.tasks.active : run.active; }, notify: () => me.tasks && me.tasks.notify(), pick: (k) => !!me.tasks && me.tasks.pick(k) },
+      };
+      me.inst = topic.create(tctx);
+      me.tasks = createTasks({ ...ctx, stage: root }, {
+        topicId: topic.id, tasks: me.inst.tasks, color: topic.color, onTopics: openWindow, onExit: () => me.inst.reset(),
+        top: () => (me.inst.top ? me.inst.top() : topic.top) * model.scale.y,
+      });
+      me.inst.reset();
+      ctx.toast(topic.hint);
     }
-    function drawBin() {
-      const n = bits.reduce((a, b, i) => a + b * 2 ** (7 - i), 0);
-      bulbs.forEach((b, i) => { b.material.color.setHex(bits[i] ? 0xffe066 : 0x333a40); b.material.emissive.setHex(bits[i] ? 0xffaa00 : 0); });
-      const { ctx: x, canvas: c } = binTex.userData; x.clearRect(0, 0, c.width, c.height);
-      x.fillStyle = 'rgba(0,25,40,0.85)'; x.fillRect(0, 0, c.width, c.height); x.strokeStyle = '#33e1ff'; x.lineWidth = 3; x.strokeRect(2, 2, c.width - 4, c.height - 4);
-      x.fillStyle = '#fff'; x.font = 'bold 34px monospace'; x.textBaseline = 'middle';
-      const ch = n >= 32 && n < 127 ? ` = '${String.fromCharCode(n)}'` : '';
-      x.fillText(`${bits.join('')}₂ = ${n}₁₀${ch}`, 20, 64); binTex.needsUpdate = true;
-    }
-    drawBin();
-    const binInfo = makeHoloButton({ icon: 'ℹ️', label: 'Екілік код', w: 0.1, h: 0.07, onPress: () => ctx.info('Екілік санау жүйесі', 'Компьютер тек 0 мен 1-ді «түсінеді» (ток жоқ / бар). 8 бит = 1 байт, ол 0-ден 255-ке дейінгі санды сақтайды. Шамдарды түртіп, сан құрастырыңыз: мысалы 01000001 = 65 = «A» әрпі (ASCII).', bin) });
-    binInfo.position.set(0.27, 0.1, 0); bin.add(binInfo);
 
-    ctx.setSubMenu([
-      { icon: '💥', label: 'Ажырату', onPress: () => { game = false; setExploded(true); ctx.toast('Бөлшектерге ажыратылды — әрқайсысын ұстап, айналдырып қараңыз'); } },
-      { icon: '🔧', label: 'Құрастыру', onPress: () => { game = false; setExploded(false); } },
-      { icon: '🎮', label: 'Ойын', onPress: startGame },
-      { icon: '⚡', label: 'Қосу/Өшіру', onPress: () => setPower(!powered) },
-      { icon: '🔢', label: 'Екілік код', onPress: () => { bin.visible = !bin.visible; } },
-    ]);
+    // ?topic=logic|sort|net|pc — тақырыпты бірден ашу
+    const want = TOPICS.find((t) => t.id === new URLSearchParams(location.search).get('topic'));
+    if (want) openTopic(want); else openWindow();
 
-    let acc = 0;
     return {
       update(dt, t) {
-        acc += dt;
-        for (const f of fans) f.userData.blades.rotation.z += dt * (powered ? 25 : 0);
-        rgb.forEach((m, i) => { if (powered) { m.color.setHSL((t * 0.2 + i * 0.12) % 1, 1, 0.5); m.emissive.setHSL((t * 0.2 + i * 0.12) % 1, 1, 0.5); } else { m.emissive.setHex(0); m.color.setHex(0x222222); } });
-        if (powered) {
-          bootT += dt; drawScreen();
-          // деректер ағыны: SSD → RAM → CPU → GPU
-          if (acc > 0.06) {
-            const path = [parts.find((p) => p.userData.key === 'ssd'), parts.find((p) => p.userData.key === 'ram'), parts.find((p) => p.userData.key === 'cpu'), parts.find((p) => p.userData.key === 'gpu')];
-            const k = Math.floor(Math.random() * 3);
-            const a = path[k].position.clone().add(pc.position), b = path[k + 1].position.clone().add(pc.position);
-            a.z += 0.03; b.z += 0.03;
-            particles.emit(a, b.sub(a).multiplyScalar(2.2), [0x33e1ff, 0x50ff90, 0xffd24d][k], { life: 0.45, size: 0.01 });
-          }
-        }
-        // орта: «екілік жаңбыр»
-        if (acc > 0.06) {
-          acc = 0;
-          const a = Math.random() * Math.PI * 2, r = 0.5 + Math.random() * 0.3;
-          soft.emit(V(Math.cos(a) * r, 0.9, Math.sin(a) * r), V(0, -0.18, 0), Math.random() < 0.5 ? new THREE.Color(0x33e1ff) : new THREE.Color(0x50ff90), { life: 5, size: 0.012 });
-        }
-        particles.update(dt); soft.update(dt);
+        if (win) placeWindow(t);
+        if (cur) { cur.inst.update && cur.inst.update(dt, t); cur.tasks.update(); }
+        ctx.particles.update(dt); ctx.soft.update(dt);
       },
+      dispose() { closeTopic(); closeWindow(); },
+      // автоматты тексеруге арналған
+      openTopic: (id) => openTopic(TOPICS.find((t) => t.id === id)), openWindow, current: () => cur,
     };
   },
 };
